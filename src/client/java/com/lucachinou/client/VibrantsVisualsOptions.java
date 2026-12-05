@@ -62,6 +62,11 @@ public final class VibrantsVisualsOptions {
 		return option;
 	}
 
+	/** Enables only the named effect (or none), used by the client game tests. */
+	public static void enableOnly(final String name) {
+		ALL.forEach((key, option) -> option.set(key.equals(name)));
+	}
+
 	public static OptionInstance<?>[] all() {
 		return ALL.values().toArray(OptionInstance[]::new);
 	}

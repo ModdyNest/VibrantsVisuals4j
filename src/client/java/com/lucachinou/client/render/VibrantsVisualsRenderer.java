@@ -88,8 +88,7 @@ public final class VibrantsVisualsRenderer {
 	}
 
 	public static void render(final GameRenderState state, final RenderTarget mainTarget) {
-		// Debug 2: skip the post pass entirely, to tell shader bugs apart from the other hooks
-		if (failed || Integer.getInteger("vibrants.debug", 0) == 2 || !VibrantsVisualsOptions.anyEnabled() || mainTarget.getColorTexture() == null || mainTarget.getDepthTextureView() == null) {
+		if (failed || !VibrantsVisualsOptions.anyEnabled() || mainTarget.getColorTexture() == null || mainTarget.getDepthTextureView() == null) {
 			return;
 		}
 
@@ -242,7 +241,9 @@ public final class VibrantsVisualsRenderer {
 			builder
 				.putMat4f(invViewProj)
 				.putMat4f(ShadowRenderer.shadowMatrix())
-				.putIVec4(ShadowRenderer.isActive() ? 1 : 0, Integer.getInteger("vibrants.debug", 0), 0, 0)
+				.putIVec4(ShadowRenderer.isActive() ? 1 : 0, 0,
+					VibrantsVisualsOptions.HELD_LIGHT.get() || VibrantsVisualsOptions.DYNAMIC_LIGHT.get() || VibrantsVisualsOptions.COLORED_LIGHT.get() ? 1 : 0,
+					VibrantsVisualsOptions.COLORED_LIGHT.get() && ColoredLightVolume.texture() != null ? 1 : 0)
 				.putVec4(ShadowRenderer.RADIUS, 2.0F * ShadowRenderer.RADIUS / ShadowRenderer.RESOLUTION, 2.0F * ShadowRenderer.DEPTH_RANGE, 0.0F)
 				.putVec4(lightDir.x, lightDir.y, lightDir.z, lightStrength)
 				.putVec4(lightU, lightV, lightOnScreen, isDay ? 1.0F : 0.0F)
