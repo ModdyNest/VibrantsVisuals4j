@@ -31,6 +31,7 @@ layout(std140) uniform VibrantsConfig {
     vec4 PointLightInfo;  // x: light count, y: dynamic shadows enabled, z: first person capsule, w: eye height
     vec4 GlassTints[48];  // per light: stained glass color met towards +X, -X, +Y, -Y, +Z, -Z
     vec4 ColoredVolume;   // xyz: colored light volume corner relative to the camera, w: enabled
+    vec4 PlayerAnim;      // x: walk cycle position, y: walk amplitude, z: attack swing progress
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -241,15 +242,62 @@ float segmentDistance(vec3 a0, vec3 a1, vec3 b0, vec3 b1) {
     return length(w + u * s - v * t);
 }
 
+// Segment / box intersection (slab test), box given by its center and half size
+bool segmentHitsBox(vec3 a, vec3 b, vec3 center, vec3 extent) {
+    vec3 d = b - a;
+    vec3 inv = 1.0 / (d + vec3(1.0e-6));
+    vec3 t0 = (center - extent - a) * inv, t1 = (center + extent - a) * inv;
+    vec3 lo = min(t0, t1), hi = max(t0, t1);
+    float enter = max(max(lo.x, lo.y), max(lo.z, 0.0));
+    float leave = min(min(hi.x, hi.y), min(hi.z, 1.0));
+    return enter <= leave;
+}
+
+// Limb swinging around the model X axis at its pivot: the segment is moved into the limb's frame instead
+bool limbBlocks(vec3 a, vec3 b, vec3 pivot, float angle, vec3 center, vec3 extent) {
+    float c = cos(angle), n = sin(angle);
+    mat2 rot = mat2(c, -n, n, c);
+    a -= pivot;
+    b -= pivot;
+    a.yz = rot * a.yz;
+    b.yz = rot * b.yz;
+    return segmentHitsBox(a, b, center, extent);
+}
+
+bool playerBlocks(vec3 surface, vec3 light) {
+    // Player model space: feet at the origin, facing +Z; vanilla proportions scaled by the eye height
+    float s = PointLightInfo.w / 1.62;
+    float c = cos(PointLightInfo.z), n = sin(PointLightInfo.z);
+    mat2 toLocal = mat2(c, n, -n, c);
+    vec3 feet = vec3(0.0, -PointLightInfo.w, 0.0);
+    vec3 a = surface - feet, b = light - feet;
+    a.xz = toLocal * a.xz;
+    b.xz = toLocal * b.xz;
+    a /= s;
+    b /= s;
+    vec3 headC = vec3(0.0, 1.75, 0.0), headH = vec3(0.25);
+    vec3 bodyC = vec3(0.0, 1.125, 0.0), bodyH = vec3(0.25, 0.375, 0.125);
+    // The light must be outside the body, otherwise a held light would shadow everything
+    if (all(lessThan(abs(b - bodyC), bodyH + vec3(0.6, 0.35, 0.35))) || all(lessThan(abs(b - headC), headH + 0.2))) {
+        return false;
+    }
+    if (segmentHitsBox(a, b, headC, headH) || segmentHitsBox(a, b, bodyC, bodyH)) {
+        return true;
+    }
+    // Same swing as HumanoidModel: legs and arms in opposite phase, right arm also follows the attack swing
+    float swing = cos(PlayerAnim.x * 0.6662) * PlayerAnim.y;
+    float attack = sin(sqrt(PlayerAnim.z) * 3.14159265) * 1.2;
+    vec3 limb = vec3(0.125, 0.375, 0.125);
+    return limbBlocks(a, b, vec3(0.125, 0.75, 0.0), 1.4 * swing, vec3(0.0, -0.375, 0.0), limb)
+        || limbBlocks(a, b, vec3(-0.125, 0.75, 0.0), -1.4 * swing, vec3(0.0, -0.375, 0.0), limb)
+        || limbBlocks(a, b, vec3(0.375, 1.375, 0.0), -swing, vec3(0.0, -0.25, 0.0), limb)
+        || limbBlocks(a, b, vec3(-0.375, 1.375, 0.0), swing - attack, vec3(0.0, -0.25, 0.0), limb);
+}
+
 float pointShadow(vec3 pos, vec3 toLight) {
-    // First person player body, approximated by a capsule below the camera
-    if (PointLightInfo.z > 0.5) {
-        vec3 feet = vec3(0.0, -PointLightInfo.w + 0.1, 0.0), head = vec3(0.0, -0.15, 0.0);
-        vec3 lightPos = pos + toLight;
-        bool lightOutside = segmentDistance(lightPos, lightPos, feet, head) > 0.4;
-        if (lightOutside && segmentDistance(pos, lightPos, feet, head) < 0.3) {
-            return 0.0;
-        }
+    // First person player: the vanilla model's head, torso with arms and legs, rotated with the body
+    if (PointLightInfo.z > -50.0 && playerBlocks(pos, pos + toLight)) {
+        return 0.0;
     }
     // Stop before the light's own block, so its model doesn't shadow its own light
     float reach = max(1.0 - 0.75 / length(toLight), 0.0);
@@ -266,7 +314,8 @@ float pointShadow(vec3 pos, vec3 toLight) {
         }
         float sceneDepth = texture(DepthSampler, uv).r;
         float gap = length(p) - length(worldPos(uv, max(sceneDepth, 1.0e-6)));
-        if (gap > 0.08 && gap < 1.5) {
+        // Tolerance grows with distance: depth precision and grazing ground angles gave false hits on flat terrain
+        if (gap > 0.12 + 0.015 * length(p) && gap < 1.5) {
             return 0.0;
         }
     }
@@ -317,7 +366,7 @@ vec3 pointLights(vec3 color, vec3 pos, vec3 normal) {
         }
         atten *= atten;
         float nDotL = max(dot(normal, toLight / d), 0.0);
-        float shadow = PointLightInfo.y > 0.5 && d > 0.6 ? pointShadow(pos + normal * 0.02, toLight) : 1.0;
+        float shadow = PointLightInfo.y > 0.5 && d > 0.6 ? pointShadow(pos + normal * 0.08, toLight) : 1.0;
         // Stained glass between the light and this surface, picked from the main direction
         vec3 dir = -toLight / d;
         vec3 w = dir * dir;

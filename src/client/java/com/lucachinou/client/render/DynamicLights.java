@@ -136,9 +136,17 @@ public final class DynamicLights {
 		// The first person player isn't in the depth buffer, so the shader casts its shadow from a capsule (z: enabled, w: eye height)
 		boolean firstPerson = minecraft.player != null && minecraft.options.getCameraType().isFirstPerson();
 		data.add(new Vector4f(Math.min(lights.size(), MAX_LIGHTS), VibrantsVisualsOptions.DYNAMIC_LIGHT.get() ? 1.0F : 0.0F,
-			firstPerson ? 1.0F : 0.0F, firstPerson ? minecraft.player.getEyeHeight() : 0.0F));
+			// z: body yaw in radians (or -100 when hidden), w: eye height (smaller when sneaking or crawling)
+			firstPerson ? (float) Math.toRadians(minecraft.player.yBodyRot) : -100.0F, firstPerson ? minecraft.player.getEyeHeight() : 0.0F));
 		data.addAll(glass);
 		data.add(ColoredLightVolume.update(minecraft, camera));
+		// First person animation: x walk cycle position, y walk amplitude, z arm swing (attack) progress
+		if (firstPerson) {
+			var walk = minecraft.player.walkAnimation;
+			data.add(new Vector4f(walk.position(partialTick), Math.min(walk.speed(partialTick), 1.0F), minecraft.player.getSwingAnimation(partialTick), 0.0F));
+		} else {
+			data.add(new Vector4f());
+		}
 		return data;
 	}
 

@@ -76,7 +76,7 @@ public final class VibrantsVisualsRenderer {
 		.putVec4()
 		.putVec4()
 		.putMat4f()
-		.get() + 16 * (DynamicLights.MAX_LIGHTS * 8 + 2);
+		.get() + 16 * (DynamicLights.MAX_LIGHTS * 8 + 3);
 
 	private static @Nullable MappableRingBuffer configBuffer;
 	private static @Nullable TextureTarget sceneCopy;
