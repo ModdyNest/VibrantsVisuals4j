@@ -406,6 +406,8 @@ void main() {
     bool axisAligned = false;
     vec3 normal = isSky ? vec3(0.0, 1.0, 0.0) : surfaceNormal(pos, viewDir, axisAligned);
 
+    vec3 unlit = color;
+
     // Directional shadows: occlusion from the shadow map plus faces turned away from the light
     if (ShadowInfo.x == 1 && !isSky) {
         float nDotL = dot(normal, normalize(LightDir.xyz));
@@ -424,6 +426,13 @@ void main() {
     }
     if (ShadowInfo.w == 1 && ColoredVolume.w > 0.5 && !isSky) {
         color = coloredLight(color, pos, normal);
+    }
+
+    // Vanilla fog already faded distant terrain into the sky: lighting must fade the same way or shadows float in the air
+    if (!isSky) {
+        float cylDist = max(length(pos.xz), abs(pos.y));
+        float edgeFog = smoothstep(ShadowParams.w, FogTint.w, cylDist);
+        color = mix(color, unlit, edgeFog);
     }
 
     // Bedrock-like volumetric fog: height-based density, scattering towards the light source

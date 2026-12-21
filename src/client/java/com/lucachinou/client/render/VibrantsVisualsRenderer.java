@@ -244,10 +244,10 @@ public final class VibrantsVisualsRenderer {
 				.putIVec4(ShadowRenderer.isActive() ? 1 : 0, 0,
 					VibrantsVisualsOptions.HELD_LIGHT.get() || VibrantsVisualsOptions.DYNAMIC_LIGHT.get() || VibrantsVisualsOptions.COLORED_LIGHT.get() ? 1 : 0,
 					VibrantsVisualsOptions.COLORED_LIGHT.get() && ColoredLightVolume.texture() != null ? 1 : 0)
-				.putVec4(ShadowRenderer.RADIUS, 2.0F * ShadowRenderer.RADIUS / ShadowRenderer.RESOLUTION, 2.0F * ShadowRenderer.DEPTH_RANGE, 0.0F)
+				.putVec4(ShadowRenderer.RADIUS, 2.0F * ShadowRenderer.RADIUS / ShadowRenderer.RESOLUTION, 2.0F * ShadowRenderer.DEPTH_RANGE, camera.fogData.renderDistanceStart)
 				.putVec4(lightDir.x, lightDir.y, lightDir.z, lightStrength)
 				.putVec4(lightU, lightV, lightOnScreen, isDay ? 1.0F : 0.0F)
-				.putVec4(fogColor.x, fogColor.y, fogColor.z, 1.0F)
+				.putVec4(fogColor.x, fogColor.y, fogColor.z, camera.fogData.renderDistanceEnd)
 				.putVec4((float) camera.pos.y, 1.0F - sky.rainBrightness, zZeroToOne ? 1.0F : 0.0F, camera.depthFar)
 				.putIVec4(fog ? 1 : 0, shafts ? 1 : 0, VibrantsVisualsOptions.BLOOM.get() ? 1 : 0, VibrantsVisualsOptions.TONE_MAPPING.get() ? 1 : 0)
 				.putVec4(cloudParams(state))
